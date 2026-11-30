@@ -1,0 +1,35 @@
+#!/bin/sh
+
+set -e
+
+PACKAGE=overlay-root-grub-probe-fix
+TARGET_FILE=/usr/sbin/grub-probe
+DIVERT_FILE=/usr/sbin/grub-probe.distrib
+
+do_remove() {
+
+  owner=$(dpkg-divert --listpackage "$TARGET_FILE" 2>/dev/null || true)
+  truename=$(dpkg-divert --truename "$TARGET_FILE" 2>/dev/null || true)
+
+  if [ "$owner" = "$PACKAGE" ] && [ "$truename" = "$DIVERT_FILE" ]; then
+    rm --force "$TARGET_FILE"
+    dpkg-divert --package "$PACKAGE" --remove --rename --divert "$DIVERT_FILE" "$TARGET_FILE"
+  fi
+
+}
+
+case "$1" in
+  remove)
+    do_remove
+  ;;
+  purge|disappear|upgrade|failed-upgrade|abort-install|abort-upgrade|abort-remove|abort-deconfigure)
+  ;;
+  *)
+    echo "postrm called with unknown argument \`$1'" >&2
+    exit 1
+  ;;
+esac
+
+#DEBHELPER#
+
+exit 0

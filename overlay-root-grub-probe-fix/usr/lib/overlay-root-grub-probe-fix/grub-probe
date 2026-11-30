@@ -1,0 +1,170 @@
+#!/bin/sh
+
+set -e
+
+ORIG=/usr/sbin/grub-probe.distrib
+
+get_overlay_value() { # $1 = key
+
+  key=$1
+
+  findmnt --noheadings --output OPTIONS / 2>/dev/null | \
+    tr ',' '\n' | \
+      sed -n "s/^${key}=//p" | \
+        sed 's/:.*//; q'
+
+}
+
+get_path_fstype() { # $1 = path
+  findmnt --noheadings --output FSTYPE --target "$1" 2>/dev/null || true
+}
+
+get_mount_source() { # $1 = path
+  findmnt --noheadings --output SOURCE --target "$1" 2>/dev/null || true
+}
+
+resolve_in_lowerdir() { # $1 = absolute path, $2 = lowerdir
+
+  path=$1
+  lowerdir=$2
+
+  if [ -z "$lowerdir" ]; then
+    printf '%s\n' "$path"
+  elif command -v chroot >/dev/null 2>&1 && resolved=$( chroot "$lowerdir" readlink -f "$path" 2>/dev/null ); then
+    printf '%s\n' "${lowerdir}${resolved}"
+  else
+    printf '%s\n' "${lowerdir}${path}"
+  fi
+
+}
+
+choose_backing_path() { # $1 = absolute overlay path
+
+  path=$1
+
+  case "$(get_path_fstype "$path")" in
+    overlay|overlayfs)
+      :
+    ;;
+    *)
+    printf '%s\n' "$path"
+    return 0
+    ;;
+  esac
+
+  upperdir=$(get_overlay_value upperdir)
+  lowerdir=$(get_overlay_value lowerdir)
+
+  case "$path" in
+    /)
+      if [ -n "$lowerdir" ]; then
+        printf '%s\n' "$lowerdir"
+      else
+        printf '%s\n' "$path"
+      fi
+      return 0
+    ;;
+  esac
+
+  if [ -d "$path" ]; then
+    if [ -n "$lowerdir" ]; then
+      printf '%s\n' "${lowerdir}${path}"
+    else
+      printf '%s\n' "$path"
+    fi
+  elif [ -n "$upperdir" ] && [ -e "${upperdir}${path}" ]; then
+    upper_path=${upperdir}${path}
+    upper_source=$(get_mount_source "$upper_path")
+
+    if [ "$upper_source" = tmpfs-root ] || [ "$upper_source" = tmpfs ]; then
+      if [ -n "$lowerdir" ]; then
+        printf '%s\n' "${lowerdir}${path%/*}"
+      else
+        printf '%s\n' "$path"
+      fi
+    else
+      printf '%s\n' "$upper_path"
+    fi
+  elif [ -n "$lowerdir" ]; then
+    resolve_in_lowerdir "$path" "$lowerdir"
+  else
+    printf '%s\n' "$path"
+  fi
+
+}
+
+rewrite_relative_path() { # $1 = relative path
+
+  rel=$1
+  pwd_path=$(pwd -P 2>/dev/null || pwd)
+
+  case "$pwd_path" in
+    /*) abs_path=$(readlink -f "$pwd_path/$rel" 2>/dev/null || true) ;;
+     *) abs_path= ;;
+  esac
+
+  if [ -n "$abs_path" ]; then
+    choose_backing_path "$abs_path"
+  else
+    printf '%s\n' "$rel"
+  fi
+
+}
+
+append_arg() { # $1 = existing args, $2 = new arg
+
+  args=$1
+  arg=$2
+
+  if [ -z "$args" ]; then
+    printf '%s\n' "$arg"
+  else
+    printf '%s\n%s\n' "$args" "$arg"
+  fi
+
+}
+
+expect_value=
+new_argv=
+set -- "$@"
+
+for arg do
+
+  new_arg=$arg
+
+  if [ -n "$expect_value" ]; then
+    expect_value=
+    new_argv=$(append_arg "$new_argv" "$new_arg")
+    continue
+  fi
+
+  case "$arg" in
+    -t|--target|-m|--device-map)
+      expect_value=$arg
+    ;;
+    --target=*|--device-map=*)
+    ;;
+    /dev/*)
+    ;;
+    /*)
+      new_arg=$(choose_backing_path "$arg")
+    ;;
+    -*)
+    ;;
+    *)
+      new_arg=$(rewrite_relative_path "$arg")
+    ;;
+  esac
+
+  new_argv=$(append_arg "$new_argv" "$new_arg")
+
+done
+
+set --
+while IFS= read -r arg; do
+  set -- "$@" "$arg"
+done << EOF
+$new_argv
+EOF
+
+exec "$ORIG" "$@"

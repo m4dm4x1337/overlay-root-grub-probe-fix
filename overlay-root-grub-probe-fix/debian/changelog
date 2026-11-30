@@ -1,0 +1,14 @@
+overlay-root-grub-probe-fix (1.1) unstable; urgency=medium
+
+  * Resolve simple relative paths through the overlay backing filesystem.
+  * Leave paths on separate filesystems unchanged instead of mapping them to
+    the root overlay lowerdir.
+  * Improve Debian packaging, build validation, licensing, and documentation.
+
+ -- m4dm4x1337 <madmax@example.invalid>  Mon, 30 Nov 2026 18:00:00 +0100
+
+overlay-root-grub-probe-fix (1.0) unstable; urgency=medium
+
+  * Initial release.
+
+ -- m4dm4x1337 <madmax@example.invalid>  Sat, 08 Aug 2026 00:00:00 +0200

@@ -1,0 +1,16 @@
+Source: overlay-root-grub-probe-fix
+Section: admin
+Priority: optional
+Maintainer: m4dm4x1337 <madmax@example.invalid>
+Build-Depends: debhelper-compat (= 11)
+Standards-Version: 4.7.2
+
+Package: overlay-root-grub-probe-fix
+Architecture: all
+Depends: ${misc:Depends}, grub-common
+Homepage: https://github.com/m4dm4x1337/overlay-root-grub-probe-fix
+Description: Make grub-probe work with an OverlayFS root filesystem
+ This package works around grub-probe failures on systems whose root
+ filesystem is provided by OverlayFS. It preserves the original grub-probe
+ binary through dpkg-divert and installs a wrapper that maps overlay-backed
+ paths to their underlying filesystem before invoking the original program.

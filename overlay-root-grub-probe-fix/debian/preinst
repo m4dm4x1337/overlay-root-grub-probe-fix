@@ -1,0 +1,39 @@
+#!/bin/sh
+
+set -e
+
+PACKAGE=overlay-root-grub-probe-fix
+TARGET_FILE=/usr/sbin/grub-probe
+DIVERT_FILE=/usr/sbin/grub-probe.distrib
+
+do_prepare_install() {
+
+  owner=$(dpkg-divert --listpackage "$TARGET_FILE" 2>/dev/null || true)
+  truename=$(dpkg-divert --truename "$TARGET_FILE" 2>/dev/null || true)
+
+  if [ -z "$owner" ] && [ "$truename" = "$TARGET_FILE" ]; then
+    dpkg-divert --package "$PACKAGE" --add --rename --divert "$DIVERT_FILE" "$TARGET_FILE"
+  elif [ "$owner" = "$PACKAGE" ] && [ "$truename" = "$DIVERT_FILE" ]; then
+    :
+  else
+    echo "Unexpected diversion state for '$TARGET_FILE': owner='${owner:-none}' truename='${truename:-$TARGET_FILE}'" >&2
+    exit 1
+  fi
+
+}
+
+case "$1" in
+  install|upgrade)
+    do_prepare_install
+  ;;
+  abort-upgrade)
+  ;;
+  *)
+    echo "preinst called with unknown argument \`$1'" >&2
+    exit 1
+  ;;
+esac
+
+#DEBHELPER#
+
+exit 0

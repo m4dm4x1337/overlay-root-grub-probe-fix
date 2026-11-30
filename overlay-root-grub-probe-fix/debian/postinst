@@ -1,0 +1,41 @@
+#!/bin/sh
+
+set -e
+
+PACKAGE=overlay-root-grub-probe-fix
+TARGET_FILE=/usr/sbin/grub-probe
+DIVERT_FILE=/usr/sbin/grub-probe.distrib
+WRAPPER_FILE=/usr/lib/overlay-root-grub-probe-fix/grub-probe
+
+do_configure() {
+
+  owner=$(dpkg-divert --listpackage "$TARGET_FILE" 2>/dev/null || true)
+  truename=$(dpkg-divert --truename "$TARGET_FILE" 2>/dev/null || true)
+
+  if [ "$owner" != "$PACKAGE" ] || [ "$truename" != "$DIVERT_FILE" ]; then
+    echo "Unexpected diversion state for '$TARGET_FILE': owner='${owner:-none}' truename='${truename:-$TARGET_FILE}'" >&2
+    exit 1
+  elif [ ! -f "$WRAPPER_FILE" ]; then
+    echo "Missing wrapper file '$WRAPPER_FILE'" >&2
+    exit 1
+  elif [ ! -L "$TARGET_FILE" ] || [ "$(readlink -f "$TARGET_FILE" 2>/dev/null || true)" != "$WRAPPER_FILE" ]; then
+    ln -sfn "$WRAPPER_FILE" "$TARGET_FILE"
+  fi
+
+}
+
+case "$1" in
+  configure)
+    do_configure
+  ;;
+  abort-upgrade|abort-remove|abort-deconfigure)
+  ;;
+  *)
+    echo "postinst called with unknown argument \`$1'" >&2
+    exit 1
+  ;;
+esac
+
+#DEBHELPER#
+
+exit 0
